@@ -1,0 +1,5 @@
+group,n,Maximum temperature (°F),Headache score,Muscle pain score,Vomiting per day,early_appetite_loss (% yes),early_fatigue (% yes)
+Correct negative,77,101.0,7.0,6.0,0.0,18.2,36.4
+Correct positive,118,104.0,10.0,9.0,3.0,100.0,100.0
+False negative,8,103.0,6.5,0.0,2.5,87.5,100.0
+False positive,1,102.0,10.0,4.0,3.0,100.0,100.0

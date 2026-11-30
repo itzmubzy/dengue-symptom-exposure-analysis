@@ -1,13 +1,32 @@
 # Dengue Symptoms, Fever and Exposure Factors Among Survey Participants in Bangladesh
 
-BDS3106 Programming for Data Science | Mid-Term Project, Phase I | Fall 2026-2027
+BDS3106 Programming for Data Science | Fall 2026-2027
 Department of Data Science, American International University-Bangladesh (AIUB)
+
+## Final-Term Project (Phase II)
+
+### **[Open the Final-Term Project](final_term_project/)**
+
+[Report (PDF)](final_term_project/report/Dengue_Final_Term_Report.pdf) |
+[Notebook](final_term_project/notebooks/Dengue_Phase_II_Modeling.ipynb) |
+[How to run](final_term_project/README.md#how-to-run) |
+[Results](final_term_project/README.md#results)
+
+Statistical testing and classification built on the mid-term analysis:
+
+- 16 of 19 group differences hold after multiple-testing correction.
+- Logistic regression classifies the recorded result on a held-out test set with accuracy 0.956 and ROC AUC 0.985
+  (majority baseline accuracy 0.618).
+- Fever, symptom and pain features carry the signal; demographics and exposure alone score an AUC of 0.583.
+- These scores come from self-reported, unverified survey data and are **not** diagnostic performance.
+
+## Phase I (Mid-Term)
 
 A descriptive exploratory data analysis (EDA) of a public survey dataset (n = 1,018) that compares participants with a recorded
 dengue-positive and a recorded dengue-negative test result.
 
-**[Read the project report (PDF, 5 pages)](https://github.com/itzmubzy/dengue-symptom-exposure-analysis/tree/main/dengue-symptom-exposure-analysis-main/report)**
-| [Open the notebook](https://github.com/itzmubzy/dengue-symptom-exposure-analysis/tree/main/dengue-symptom-exposure-analysis-main/notebooks)
+**[Read the mid-term report (PDF, 5 pages)](dengue-symptom-exposure-analysis-main/report/Dengue_Midterm_Project_Report.pdf)**
+| [Open the mid-term notebook](dengue-symptom-exposure-analysis-main/notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb)
 
 > **Scope.** The analysis is descriptive only. It does not diagnose dengue, establish causes, test statistical significance,
 > or estimate dengue prevalence in Bangladesh.
@@ -66,7 +85,7 @@ Colour key: blue = data, green = exploration, orange = audit and cleaning, purpl
 | DOI | https://doi.org/10.17632/t2h5528tc4.1 |
 | Licence | CC BY 4.0 (attribution required) |
 | Size | 1,018 rows, 23 columns (630 positive, 388 negative) |
-| File used | `Dengue_Raw_Research_Data_v1.csv` (not redistributed in this repository) |
+| File used | `Dengue_Raw_Research_Data_v1.csv` (included under CC BY 4.0) |
 
 **Ethics and data use.** The file has no names or contact details. Answers are self-reported, test results were not verified
 against laboratory records, and consent responses were removed from the public file. 23 participants are under 18, so results
@@ -89,31 +108,29 @@ These are associations in this sample only and are not tested for statistical si
 ```
 dengue-symptom-exposure-analysis/
 |-- README.md
-|-- requirements.txt
-|-- report/
-|   `-- Dengue_Midterm_Project_Report_Updated.pdf
-|-- notebooks/
-|   `-- Dengue_Symptom_and_Exposure_Analysis.ipynb
-`-- data/
-    |-- raw/
-    |   `-- Dengue_Raw_Research_Data_v1.csv      (download from the Mendeley link above)
-    `-- Dengue_working_copy.csv                  (created by the notebook)
+|-- final_term_project/                          Phase II (see its README)
+`-- dengue-symptom-exposure-analysis-main/       Phase I
+    |-- report/Dengue_Midterm_Project_Report.pdf
+    |-- notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb
+    `-- data/
+        |-- raw/Dengue_Raw_Research_Data_v1.csv
+        `-- Dengue_working_copy.csv              (created by the notebook)
 ```
 
-## How to run
+## How to run the mid-term notebook
 
-1. Install Python 3.10 or newer.
-2. Install the dependencies from the project folder:
+1. Install Python 3.12 or newer.
+2. From the repository root, install the dependencies:
    ```
-   python -m pip install -r requirements.txt
+   python -m pip install -r final_term_project/requirements.txt
    ```
-3. Download the raw CSV from the Mendeley link above and save it as `data/raw/Dengue_Raw_Research_Data_v1.csv`.
-4. Start Jupyter and open the notebook:
+3. Move into the Phase I folder and open the notebook:
    ```
+   cd dengue-symptom-exposure-analysis-main
    python -m jupyter notebook notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb
    ```
-5. Run all cells from top to bottom (Kernel > Restart & Run All). The notebook builds every file path relative to the
-   project folder, so no paths need editing. The cleaned working copy is written to `data/Dengue_working_copy.csv`.
+4. Run all cells from top to bottom (Kernel > Restart & Run All). The cleaned working copy is written to
+   `data/Dengue_working_copy.csv`.
 
 ## What the notebook contains
 
@@ -137,18 +154,14 @@ dengue-symptom-exposure-analysis/
   Section 8.2 of the notebook, with a 99-107 °F sensitivity check.
 - No rows are deleted. "Not sure" answers are kept as their own category and never merged with "No".
 
-## Limitations
+## Mid-term limitations
 
 Self-reported data with possible recall bias; unverified test results and unknown test type or timing; a non-random sample
 concentrated in Dhaka; small subgroups (e.g. previous dengue n = 64); no confidence intervals, significance tests or
 adjustment for other variables. Possible Phase II extensions include effect sizes, Mann-Whitney U and chi-square tests with
 multiple-comparison correction, and sensitivity analyses of "Not sure" handling.
 
-## Dependencies
-
-Listed in `requirements.txt`: pandas, numpy, matplotlib, seaborn and Jupyter.
-
-## Team contributions
+## Team contributions (mid-term)
 
 <!-- Confirm that each description matches the work the member actually completed before submitting. -->
 
