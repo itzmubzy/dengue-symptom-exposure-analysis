@@ -9,7 +9,7 @@
   const RQ_SHORT = { RQ1: "Fever", RQ2: "Symptoms", RQ3: "Pain & vomiting", RQ4: "Exposure" };
   const RQ_NAMES = Object.keys(RQ_GROUPS);
   const $ = (s, r = document) => r.querySelector(s);
-  const f1 = d3.format(".1f"), f3 = d3.format(".3f");
+  const f0 = d3.format(".0f"), f1 = d3.format(".1f"), f3 = d3.format(".3f"), f4 = d3.format(".4f");
 
   // ---------- data ----------
   const ROWS = D.rows.map((r) => Object.fromEntries(D.cols.map((c, i) => [c, r[i]])));
@@ -19,10 +19,7 @@
   const RANGE = Object.fromEntries(NUMERIC.map((c) => [c, [NINFO[c].min, NINFO[c].max]]));
   const clip = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
-  function mode(vals) {   // most common value, ties -> smallest (same as pandas .mode().iloc[0])
-    const n = new Map(); vals.forEach((v) => n.set(v, (n.get(v) || 0) + 1));
-    return [...n.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0];
-  }
+  const mode = (vals) => d3.mode(d3.sort(vals));   // most common value; sorted first so ties -> smallest (same as pandas .mode().iloc[0])
   function profile(rows) {
     const o = {};
     FEATURES.forEach((c) => { const v = rows.map((r) => r[c]); o[c] = NUMERIC.includes(c) ? d3.median(v) : mode(v); });
@@ -31,14 +28,14 @@
   const REFERENCE = profile(ROWS), PROFILES = { Typical: REFERENCE, Positive: profile(POS), Negative: profile(NEG) };
 
   // inputs: top 3 features of each RQ by permutation importance (notebook Step E)
-  const INPUT_GROUPS = Object.fromEntries(RQ_NAMES.map((g) => [g, [...RQ_GROUPS[g]]
-    .sort((a, b) => (D.importance[b] ?? 0) - (D.importance[a] ?? 0)).slice(0, 3)]));
+  const INPUT_GROUPS = Object.fromEntries(RQ_NAMES.map((g) => [g, d3.sort(RQ_GROUPS[g], (a, b) => d3.descending(D.importance[a] ?? 0, D.importance[b] ?? 0)).slice(0, 3)]));
   const INPUT_FEATURES = RQ_NAMES.flatMap((g) => INPUT_GROUPS[g]);
   const RQ3_NUMERIC = INPUT_GROUPS[RQ_NAMES[2]].find((c) => NUMERIC.includes(c)) || "muscle_pain";
   const POS_RATE = Object.fromEntries(NOMINAL.map((c) => [c, d3.rollup(ROWS, (v) => d3.mean(v, (r) => r.dengue_positive), (r) => r[c])]));
 
   // ---------- state ----------
   const S = { v: { ...REFERENCE }, page: "overview" };
+  let animate = true, lastProb = null;   // animate = first draw of a page; slider updates tween from the previous value instead
   const norm = (c, x) => c === "temp_f" ? clip(+x, WIN[0], WIN[1]) : NUMERIC.includes(c) ? Math.round(clip(+x, ...RANGE[c])) : BINARY.includes(c) ? +x : x;
   function applyProfile(name) { INPUT_FEATURES.forEach((c) => { S.v[c] = norm(c, PROFILES[name][c]); }); refreshInputs(); update(); }
 
@@ -89,8 +86,12 @@
     svg.append("g").attr("class", "axis grid-l").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6).tickSize(-(H - m.t - m.b)));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickSize(0)).select(".domain").remove();
     svg.selectAll("rect.b").data(data).join("rect").attr("class", "b").attr("y", (d) => y(d.label)).attr("height", y.bandwidth()).attr("rx", 4)
-      .attr("x", (d) => x(Math.min(0, d.value))).attr("width", (d) => Math.abs(x(d.value) - x(0))).attr("fill", (d) => d.color)
-      .on("mousemove", (e, d) => showTip(e, `${d.label}: ${o.fmt ? o.fmt(d.value) : f1(d.value)}`)).on("mouseleave", hideTip);
+      .attr("x", (d) => animate ? x(0) : x(Math.min(0, d.value))).attr("width", (d) => animate ? 0 : Math.abs(x(d.value) - x(0))).attr("fill", (d) => d.color)
+      .on("mousemove", (e, d) => showTip(e, `${d.label}: ${o.fmt ? o.fmt(d.value) : f1(d.value)}`))
+      .on("mouseover.dim", function () { svg.selectAll("rect.b").attr("opacity", 0.4); d3.select(this).attr("opacity", 1); })
+      .on("mouseleave", () => { hideTip(); svg.selectAll("rect.b").attr("opacity", 1); });
+    if (animate) svg.selectAll("rect.b").transition().duration(650).delay((_, i) => i * 40).ease(d3.easeCubicOut)
+      .attr("x", (d) => x(Math.min(0, d.value))).attr("width", (d) => Math.abs(x(d.value) - x(0)));
     svg.selectAll("text.v").data(data).join("text").attr("class", "v").attr("y", (d) => y(d.label) + y.bandwidth() / 2 + 4)
       .attr("x", (d) => x(d.value) + (d.value >= 0 ? 6 : -6)).attr("text-anchor", (d) => d.value >= 0 ? "start" : "end").attr("fill", "#e6eaf5").attr("font-size", 13)
       .text((d) => o.fmt ? o.fmt(d.value) : (o.diverge ? (d.value > 0 ? "+" : "") + f1(d.value) : f1(d.value)));
@@ -103,13 +104,20 @@
     const [col] = risk(prob), cx = W / 2, cy = H - 60, R = Math.min(W / 2 - 30, H - 90), r0 = R - Math.max(22, Math.min(34, R * 0.2));
     const arc = d3.arc().innerRadius(r0).outerRadius(R).cornerRadius(5);
     const a = (p) => -Math.PI / 2 + (p / 100) * Math.PI;
-    [[0, 30, "rgba(45,212,191,.2)"], [30, 60, "rgba(251,191,36,.2)"], [60, 100, "rgba(255,77,109,.22)"]].forEach(([s, e, c]) =>
-      svg.append("path").attr("transform", `translate(${cx},${cy})`).attr("d", arc({ startAngle: a(s), endAngle: a(e) })).attr("fill", c));
-    svg.append("path").attr("transform", `translate(${cx},${cy})`).attr("fill", col)
-      .attr("d", d3.arc().innerRadius(r0 + 6).outerRadius(R - 6).cornerRadius(5)({ startAngle: a(0), endAngle: a(Math.max(prob * 100, 0.8)) }));
+    const zones = d3.pie().sort(null).startAngle(-Math.PI / 2).endAngle(Math.PI / 2)([30, 30, 40]);   // low / moderate / high bands
+    svg.selectAll("path.zone").data(zones).join("path").attr("class", "zone").attr("transform", `translate(${cx},${cy})`).attr("d", arc)
+      .attr("fill", (_, i) => ["rgba(45,212,191,.2)", "rgba(251,191,36,.2)", "rgba(255,77,109,.22)"][i]);
+    const from = animate ? 0 : (lastProb ?? prob), fill = d3.arc().innerRadius(r0 + 6).outerRadius(R - 6).cornerRadius(5), at = (p) => fill({ startAngle: a(0), endAngle: a(Math.max(p * 100, 0.8)) });
+    const arcPath = svg.append("path").attr("transform", `translate(${cx},${cy})`).attr("fill", col).attr("d", at(from));
     const t = a(50); svg.append("line").attr("stroke", "#fff").attr("stroke-width", 3)
       .attr("x1", cx + Math.sin(t) * (r0 - 4)).attr("y1", cy - Math.cos(t) * (r0 - 4)).attr("x2", cx + Math.sin(t) * (R + 4)).attr("y2", cy - Math.cos(t) * (R + 4));
-    svg.append("text").attr("x", cx).attr("y", cy - 6).attr("text-anchor", "middle").attr("font-size", Math.max(30, Math.min(52, R * 0.36))).attr("font-weight", 800).attr("fill", col).text(`${f1(prob * 100)}%`);
+    const big = svg.append("text").attr("x", cx).attr("y", cy - 6).attr("text-anchor", "middle").attr("font-size", Math.max(30, Math.min(52, R * 0.36))).attr("font-weight", 800).attr("fill", col).text(`${f1(from * 100)}%`);
+    if (from !== prob) {
+      const dur = animate ? 900 : 380, ip = d3.interpolateNumber(from, prob);
+      arcPath.transition().duration(dur).ease(d3.easeCubicOut).attrTween("d", () => (t) => at(ip(t)));
+      big.transition().duration(dur).ease(d3.easeCubicOut).tween("text", () => (t) => big.text(`${f1(ip(t) * 100)}%`));
+    }
+    lastProb = prob;
     svg.append("text").attr("x", cx).attr("y", cy + 24).attr("text-anchor", "middle").attr("font-size", 13).attr("fill", "#aab6cc").text("Probability of dengue positive");
     [0, 50, 100].forEach((p) => svg.append("text").attr("x", cx + Math.sin(a(p)) * (R + 16)).attr("y", cy - Math.cos(a(p)) * (R + 16) + (p === 50 ? -2 : 14))
       .attr("text-anchor", "middle").attr("font-size", 12).attr("fill", "#93a0b8").text(p));
@@ -120,8 +128,8 @@
     const ang = (i) => (i / n) * 2 * Math.PI - Math.PI / 2;
     const scaled = (c, val) => NUMERIC.includes(c) ? clip((val - RANGE[c][0]) / (RANGE[c][1] - RANGE[c][0]), 0, 1) : BINARY.includes(c) ? +val : (POS_RATE[c].get(val) ?? 0.5);
     const gmean = (c, rows) => d3.mean(rows, (r) => scaled(c, r[c]));
-    [0.25, 0.5, 0.75, 1].forEach((k) => svg.append("polygon").attr("fill", "none").attr("stroke", "rgba(255,255,255,.10)")
-      .attr("points", INPUT_FEATURES.map((_, i) => `${cx + Math.cos(ang(i)) * R * k},${cy + Math.sin(ang(i)) * R * k}`).join(" ")));
+    [0.25, 0.5, 0.75, 1].forEach((k) => svg.append("path").datum(INPUT_FEATURES).attr("transform", `translate(${cx},${cy})`).attr("fill", "none").attr("stroke", "rgba(255,255,255,.10)")
+      .attr("d", d3.lineRadial().curve(d3.curveLinearClosed).angle((_, i) => ang(i) + Math.PI / 2).radius(R * k)));
     INPUT_FEATURES.forEach((c, i) => {
       svg.append("line").attr("x1", cx).attr("y1", cy).attr("x2", cx + Math.cos(ang(i)) * R).attr("y2", cy + Math.sin(ang(i)) * R).attr("stroke", "rgba(255,255,255,.10)");
       const x = cx + Math.cos(ang(i)) * (R + 12), anchor = Math.cos(ang(i)) > 0.2 ? "start" : Math.cos(ang(i)) < -0.2 ? "end" : "middle";
@@ -137,9 +145,13 @@
     const m = { t: 10, r: W < 420 ? 58 : 70, b: 44, l: 54 }, cw = (W - m.l - m.r) / a.xs.length, ch = (H - m.t - m.b) / a.ys.length;
     const x = d3.scaleLinear().domain([a.xs[0] - 0.25, a.xs.at(-1) + 0.25]).range([m.l, W - m.r]);
     const y = d3.scaleLinear().domain([a.ys[0] - 0.5, a.ys.at(-1) + 0.5]).range([H - m.b, m.t]);
-    const col = d3.scaleLinear().domain([0, 50, 100]).range([PAL.neg, "#3b4560", PAL.pos]).interpolate(d3.interpolateLab).clamp(true);
+    const col = d3.scaleDiverging([0, 50, 100], [PAL.neg, "#3b4560", PAL.pos]).clamp(true);
     svg.selectAll("rect").data(a.heat).join("rect").attr("x", (d) => x(d.x) - cw / 2).attr("y", (d) => y(d.y) - ch / 2).attr("width", cw + 0.5).attr("height", ch + 0.5).attr("fill", (d) => col(d.z))
-      .on("mousemove", (e, d) => showTip(e, `${short("temp_f")}: ${d.x}<br>${short(RQ3_NUMERIC)}: ${d.y}<br>P(Positive): ${f1(d.z)}%`)).on("mouseleave", hideTip);
+      .style("cursor", "pointer")
+      .on("mousemove", (e, d) => showTip(e, `${short("temp_f")}: ${d.x}<br>${short(RQ3_NUMERIC)}: ${d.y}<br>P(Positive): ${f1(d.z)}%<br><i>click to set the patient here</i>`))
+      .on("mouseenter", function () { d3.select(this).attr("stroke", "#fff").attr("stroke-width", 1.5).raise(); })
+      .on("mouseleave", function () { hideTip(); d3.select(this).attr("stroke", null); })
+      .on("click", (e, d) => { S.v.temp_f = norm("temp_f", d.x); S.v[RQ3_NUMERIC] = norm(RQ3_NUMERIC, d.y); refreshInputs(); update(); });
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b + 4})`).call(d3.axisBottom(x).ticks(8));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l - 4},0)`).call(d3.axisLeft(y).ticks(6));
     svg.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 6).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text(LABELS.temp_f);
@@ -162,6 +174,15 @@
       g.append("path").datum(s.pts).attr("fill", PAL.pos).attr("fill-opacity", 0.12).attr("d", d3.area().x((p) => x(p[0])).y0(y(0)).y1((p) => y(p[1])).curve(d3.curveMonotoneX));
       g.append("path").datum(s.pts).attr("fill", "none").attr("stroke", PAL.pos).attr("stroke-width", 3).attr("d", d3.line().x((p) => x(p[0])).y((p) => y(p[1])).curve(d3.curveMonotoneX));
       g.append("circle").attr("cx", x(clip(S.v[s.c], ...x.domain()))).attr("cy", y(prob * 100)).attr("r", 7).attr("fill", PAL.pat).attr("stroke", "#fff").attr("stroke-width", 2);
+      const cross = g.append("g").style("display", "none").attr("pointer-events", "none"), bis = d3.bisector((p) => p[0]).center;
+      cross.append("line").attr("y1", 30).attr("y2", H - 38).attr("stroke", "#fff").attr("stroke-dasharray", "3 3").attr("opacity", 0.6);
+      const dot = cross.append("circle").attr("r", 5).attr("fill", "#fff");
+      g.append("rect").attr("x", 0).attr("y", 30).attr("width", w).attr("height", H - 68).attr("fill", "transparent").style("cursor", "crosshair")
+        .on("mousemove", (e) => { const px = d3.pointer(e, g.node())[0], pt = s.pts[bis(s.pts, x.invert(px))]; cross.style("display", null);
+          cross.select("line").attr("x1", x(pt[0])).attr("x2", x(pt[0])); dot.attr("cx", x(pt[0])).attr("cy", y(pt[1]));
+          showTip(e, `${short(s.c)}: ${pt[0]}<br>P(Positive): ${f1(pt[1])}%<br><i>click to set</i>`); })
+        .on("mouseleave", () => { cross.style("display", "none"); hideTip(); })
+        .on("click", (e) => { const pt = s.pts[bis(s.pts, x.invert(d3.pointer(e, g.node())[0]))]; S.v[s.c] = norm(s.c, pt[0]); refreshInputs(); update(); });
     });
     svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text("P(Positive) %");
   }
@@ -249,8 +270,8 @@
       main.innerHTML = `<div class="page">
         <div class="hero"><img src="assets/hero.svg" alt=""><div class="hero-x"><span class="hero-k">Dengue analytics · Bangladesh survey</span>
           <div class="hero-h">Dengue risk, read from <b>symptoms</b> and <b>exposure</b></div><div class="hero-p">Set a patient profile below and the model responds instantly.</div>
-          <div class="hero-stats"><div><b>${M.n_rows.toLocaleString()}</b><span>participants</span></div><div><b>${f3(t.AUC)}</b><span>test AUC</span></div>
-          <div><b>${(t.Accuracy * 100).toFixed(1)}%</b><span>test accuracy</span></div><div><b>${BEST}</b><span>selected model</span></div></div></div></div>
+          <div class="hero-stats"><div><b>${d3.format(",")(M.n_rows)}</b><span>participants</span></div><div><b>${f3(t.AUC)}</b><span>test AUC</span></div>
+          <div><b>${d3.format(".1%")(t.Accuracy)}</b><span>test accuracy</span></div><div><b>${BEST}</b><span>selected model</span></div></div></div></div>
         <div class="scene"><img src="assets/chase.svg" alt=""></div>
         <div class="sec"><span class="dot"></span>Patient details<small>top 3 features of each research question</small></div>
         <div id="pp"></div><div class="grid g4" id="cards" style="margin-top:8px"></div>
@@ -266,7 +287,7 @@
         d3.select("#gauge").html(""); mount($("#gauge"), (W) => Math.round(Math.min(360, Math.max(250, W * 0.5))), (sv, W, H) => gauge(sv, W, H, a.prob));
         $("#verdict").style.cssText = `background:${col}1a;border-color:${col}73`;
         $("#verdict").innerHTML = `<div class="verdict-l" style="color:${col}">${label} probability</div><div class="verdict-v">Model output: ${a.prob >= 0.5 ? "Positive" : "Negative"}</div><div class="verdict-d">Threshold 0.5. The model recognises a pattern from the survey, it does not diagnose.</div>`;
-        const d = [...a.drivers].sort((p, q) => Math.abs(q.delta) - Math.abs(p.delta)).map((x) => ({ label: x.label, value: x.delta, color: x.delta > 0 ? PAL.pos : PAL.neg }));
+        const d = d3.sort(a.drivers, (p, q) => d3.descending(Math.abs(p.delta), Math.abs(q.delta))).map((x) => ({ label: x.label, value: x.delta, color: x.delta > 0 ? PAL.pos : PAL.neg }));
         const box = d3.select("#drv").html(""); box.append("h3").text("What moves this patient's probability");
         mount($("#drv"), 470, (sv, W, H) => hbars(sv, W, H, d, { diverge: true, xlabel: "Change in probability vs a typical participant (pp)" }));
       };
@@ -275,12 +296,12 @@
     live() {
       main.innerHTML = `<div class="page">${pageHeader("Live Visualizations", "Every chart is computed from the patient input in the sidebar and redraws on each change.", "ecg")}<div id="kp"></div>
         <div class="grid g2e" id="r1"></div><div class="grid g2c" id="r2" style="margin-top:14px"></div><div class="grid g2b" id="r3" style="margin-top:14px"></div><div class="grid g2b" id="r4" style="margin-top:14px"></div>
-        <div class="note" style="margin-top:8px">Radar axes are scaled 0 to 1 (survey range). Category inputs show the positive share of the chosen category.</div></div>`;
+        <div class="note" style="margin-top:8px">Radar axes are scaled 0 to 1 (survey range). Category inputs show the positive share of the chosen category. Tip: click the risk map or a sensitivity curve to set the patient there.</div></div>`;
       side.innerHTML = `<div class="side-h">Patient input</div>`; pills(side);
       RQ_NAMES.forEach((g, i) => { side.appendChild(el(`<span class="rq-tag" style="color:${RQ_COLORS[i]}">${rqShort(g)}</span>`)); INPUT_GROUPS[g].forEach((f) => side.appendChild(field(f))); });
       side.appendChild(el(`<div class="note">Quick profiles use the survey median of all, positive or negative participants. All other model inputs stay at the typical value.</div>`));
       redraw = () => {
-        const a = analyse(), [col, label] = risk(a.prob), top = [...a.drivers].sort((p, q) => Math.abs(q.delta) - Math.abs(p.delta))[0];
+        const a = analyse(), [col, label] = risk(a.prob), top = d3.sort(a.drivers, (p, q) => d3.descending(Math.abs(p.delta), Math.abs(q.delta)))[0];
         const nSame = a.agree.filter((x) => (x.p >= 50) === (a.prob >= 0.5)).length;
         $("#kp").innerHTML = kpiRow([["Probability", `${f1(a.prob * 100)}%`, `${label} band`, col], ["Model output", a.prob >= 0.5 ? "Positive" : "Negative", BEST, a.prob >= 0.5 ? PAL.pos : PAL.neg],
           ["Strongest driver", top.label, `${top.delta > 0 ? "+" : ""}${f1(top.delta)} percentage points`, PAL.pat], ["Models agreeing", `${nSame} / ${MODEL_NAMES.length}`, "with the selected model", PAL.teal]]);
@@ -289,12 +310,12 @@
         card("#r1", "Patient profile against the two survey groups", 400, (s, W, H) => radar(s, W, H), [["Positive group (mean)", PAL.pos], ["Negative group (mean)", PAL.neg], ["This patient", PAL.pat]]);
         card("#r2", "Risk map: temperature x pain", 400, (s, W, H) => heatmap(s, W, H, a));
         card("#r2", "Sensitivity: one input changes, the rest stay", (W) => W < 520 ? 600 : 400, (s, W, H) => sweeps(s, W, H, a, a.prob));
-        const d = [...a.drivers].sort((p, q) => Math.abs(q.delta) - Math.abs(p.delta)).map((x) => ({ label: x.label, value: x.delta, color: x.delta > 0 ? PAL.pos : PAL.neg }));
+        const d = d3.sort(a.drivers, (p, q) => d3.descending(Math.abs(p.delta), Math.abs(q.delta))).map((x) => ({ label: x.label, value: x.delta, color: x.delta > 0 ? PAL.pos : PAL.neg }));
         card("#r3", "Driver of each input", 400, (s, W, H) => hbars(s, W, H, d, { diverge: true, xlabel: "percentage points vs typical participant" }));
         card("#r3", "Contribution of each research question", 400, (s, W, H) => hbars(s, W, H, a.rq.map((r) => ({ label: r.label, value: r.delta, color: r.color })), { diverge: true, left: 120, xlabel: "percentage points" }));
         card("#r4", "Where the patient sits in the survey (dashed line)", (W) => W < 440 ? 560 : 380, (s, W, H) => hists(s, W, H), legendPN);
-        const ag = [...a.agree].sort((p, q) => q.p - p.p).map((x) => ({ label: x.label, value: x.p, color: x.p >= 50 ? PAL.pos : PAL.neg }));
-        card("#r4", `Do the ${MODEL_NAMES.length} models agree?`, 380, (s, W, H) => hbars(s, W, H, ag, { max: 100, vline: 50, fmt: (v) => `${v.toFixed(0)}%`, xlabel: "P(Positive) %" }));
+        const ag = d3.sort(a.agree, (p, q) => d3.descending(p.p, q.p)).map((x) => ({ label: x.label, value: x.p, color: x.p >= 50 ? PAL.pos : PAL.neg }));
+        card("#r4", `Do the ${MODEL_NAMES.length} models agree?`, 380, (s, W, H) => hbars(s, W, H, ag, { max: 100, vline: 50, fmt: (v) => `${f0(v)}%`, xlabel: "P(Positive) %" }));
       };
     },
 
@@ -303,18 +324,31 @@
       const hi = ["Accuracy", "Precision", "Recall", "F1", "AUC"], lo = ["MAE", "MSE", "RMSE", "Mean rank"];
       const cols = [...hi, ...lo].filter((c) => c in tb[0]), best = {};
       cols.forEach((c) => { const ext = (hi.includes(c) ? d3.max : d3.min)(tb, (r) => r[c]); best[c] = tb.find((r) => r[c] === ext).Model; });
-      const sorted = [...tb].sort((a, b) => b.AUC - a.AUC);
+      const sorted = d3.sort(tb, (a, b) => d3.descending(a.AUC, b.AUC));
+      const rowCols = ["Model", ...cols], testCols = ["Model", ...hi, "MAE", "MSE", "RMSE"];
       main.innerHTML = `<div class="page">${pageHeader("Model Performance", "", "cells")}
         ${kpiRow([["Accuracy", f3(t.Accuracy), "hold-out test", PAL.teal], ["F1", f3(t.F1), "hold-out test", PAL.neg], ["AUC", f3(t.AUC), "hold-out test", PAL.pat], ["RMSE", f3(t.RMSE), "lower is better", PAL.pos]])}
-        <div class="glass"><div class="side-h" style="margin-top:0">AUC ranking, tuned models (${tb.length} models)</div>
-          ${sorted.map((r, i) => `<div class="race-r"><span class="race-n">${r.Model}</span><div class="race-t"><i class="race-f ${r.Model === selected ? "sel" : ""}" style="width:${Math.max(4, (r.AUC - 0.5) / 0.5 * 100)}%;animation-delay:${i * 0.14}s"></i></div><span class="race-v">${f3(r.AUC)}</span></div>`).join("")}</div>
-        <div class="side-h">Tuned models (cross-validated)</div>
-        <div class="glass" style="overflow-x:auto"><table class="tbl"><tr><th>Model</th>${cols.map((c) => `<th>${c}</th>`).join("")}</tr>
-          ${tb.map((r) => `<tr><td class="${r.Model === selected ? "sel" : ""}">${r.Model}</td>${cols.map((c) => `<td class="${best[c] === r.Model ? "best" : ""}">${(+r[c]).toFixed(4)}</td>`).join("")}</tr>`).join("")}</table></div>
+        <div class="glass" id="race"></div>
+        <div class="side-h">Tuned models (cross-validated)</div><div class="glass" id="tbl1" style="overflow-x:auto"></div>
         <div class="note">Best value per column in green. Mean rank = average rank on Accuracy, F1, AUC and RMSE. MAE, MSE and RMSE compare the predicted probability with the true 0/1 label.</div>
-        <div class="side-h">Hold-out test set</div>
-        <div class="glass" style="overflow-x:auto"><table class="tbl"><tr><th>Model</th>${hi.concat(["MAE", "MSE", "RMSE"]).map((c) => `<th>${c}</th>`).join("")}</tr>
-          ${D.test.map((r) => `<tr><td class="${r.Model === selected ? "sel" : ""}">${r.Model}</td>${hi.concat(["MAE", "MSE", "RMSE"]).map((c) => `<td>${r[c] == null ? "" : (+r[c]).toFixed(4)}</td>`).join("")}</tr>`).join("")}</table></div></div>`;
+        <div class="side-h">Hold-out test set</div><div class="glass" id="tbl2" style="overflow-x:auto"></div></div>`;
+      // AUC ranking: bars from a d3 scale, drawn with a data join and a width transition
+      const rx = d3.scaleLinear().domain([0.5, 1]).range([4, 100]).clamp(true), race = d3.select("#race");
+      race.append("div").attr("class", "side-h").style("margin-top", 0).text(`AUC ranking, tuned models (${tb.length} models)`);
+      const rr = race.selectAll("div.race-r").data(sorted).join("div").attr("class", "race-r");
+      rr.append("span").attr("class", "race-n").text((d) => d.Model);
+      rr.append("div").attr("class", "race-t").append("i").attr("class", (d) => "race-f" + (d.Model === selected ? " sel" : "")).style("width", "0%")
+        .transition().duration(900).delay((_, i) => i * 140).ease(d3.easeCubicOut).style("width", (d) => rx(d.AUC) + "%");
+      rr.append("span").attr("class", "race-v").text((d) => f3(d.AUC));
+      // tables: header and body built with nested data joins
+      const table = (sel, columns, rows, cls) => {
+        const tb_ = d3.select(sel).append("table").attr("class", "tbl");
+        tb_.append("thead").append("tr").selectAll("th").data(columns).join("th").text((d) => d);
+        tb_.append("tbody").selectAll("tr").data(rows).join("tr").selectAll("td").data((r) => columns.map((c) => ({ c, r }))).join("td")
+          .attr("class", (d) => cls(d.c, d.r)).text((d) => d.c === "Model" ? d.r.Model : d.r[d.c] == null ? "" : f4(d.r[d.c]));
+      };
+      table("#tbl1", rowCols, tb, (c, r) => c === "Model" ? (r.Model === selected ? "sel" : "") : best[c] === r.Model ? "best" : "");
+      table("#tbl2", testCols, D.test, (c, r) => c === "Model" && r.Model === selected ? "sel" : "");
       redraw = () => {};
     },
 
@@ -326,13 +360,13 @@
         const g = $("#rqSel").value, i = RQ_NAMES.indexOf(g), pv = (c, rows) => rows.map((r) => r[c]).filter((x) => x != null), med = (c, rows) => d3.median(pv(c, rows));
         $("#ch").innerHTML = ""; let facts;
         if (i === 0) {
-          facts = [["Median temperature", `${med("temp_f", POS).toFixed(0)} vs ${med("temp_f", NEG).toFixed(0)} °F`, "positive vs negative"], ["Median fever duration", `${med("fever_days", POS).toFixed(0)} vs ${med("fever_days", NEG).toFixed(0)} days`, "positive vs negative"]];
+          facts = [["Median temperature", `${f0(med("temp_f", POS))} vs ${f0(med("temp_f", NEG))} °F`, "positive vs negative"], ["Median fever duration", `${f0(med("fever_days", POS))} vs ${f0(med("fever_days", NEG))} days`, "positive vs negative"]];
           const grid2 = d3.select("#ch").append("div").attr("class", "grid g2b").node();
           ["temp_f", "fever_days"].forEach((c) => card(grid2, short(c), 400, (s, W, H) => boxes(s, W, H, [{ label: short(c), pos: pv(c, POS), neg: pv(c, NEG) }], LABELS[c]), legendPN));
         } else if (i === 1) {
-          const rows = BINARY.map((c) => ({ c, p: d3.mean(POS, (r) => r[c]) * 100, n: d3.mean(NEG, (r) => r[c]) * 100 })).sort((a, b) => (a.p - a.n) - (b.p - b.n));
+          const rows = d3.sort(BINARY.map((c) => ({ c, p: d3.mean(POS, (r) => r[c]) * 100, n: d3.mean(NEG, (r) => r[c]) * 100 })), (a, b) => d3.ascending(a.p - a.n, b.p - b.n));
           const big = rows.reduce((a, b) => (Math.abs(b.p - b.n) > Math.abs(a.p - a.n) ? b : a));
-          facts = [["Largest gap", short(big.c), `${big.p.toFixed(0)}% vs ${big.n.toFixed(0)}%`]];
+          facts = [["Largest gap", short(big.c), `${f0(big.p)}% vs ${f0(big.n)}%`]];
           card("#ch", `${g}: positive vs negative participants`, 440, (s, W, H) => {
             const m = { t: 10, r: 20, b: 40, l: 150 }, y = d3.scaleBand().domain(rows.map((r) => short(r.c))).range([m.t, H - m.b]).padding(0.25), x = d3.scaleLinear().domain([0, 100]).range([m.l, W - m.r]);
             s.append("g").attr("class", "axis grid-l").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(5).tickSize(-(H - m.t - m.b)));
@@ -343,13 +377,13 @@
           }, legendPN);
         } else if (i === 2) {
           const cols = RQ_GROUPS[g];
-          facts = INPUT_GROUPS[g].map((c) => [short(c), `${med(c, POS).toFixed(0)} vs ${med(c, NEG).toFixed(0)}`, "median, positive vs negative"]);
+          facts = INPUT_GROUPS[g].map((c) => [short(c), `${f0(med(c, POS))} vs ${f0(med(c, NEG))}`, "median, positive vs negative"]);
           card("#ch", `${g}: positive vs negative participants`, 440, (s, W, H) => boxes(s, W, H, cols.map((c) => ({ label: short(c), pos: pv(c, POS), neg: pv(c, NEG) })), "Score / episodes per day"), legendPN);
         } else {
-          const items = RQ_GROUPS[g].flatMap((c) => [...d3.rollup(ROWS, (v) => ({ p: d3.mean(v, (r) => r.dengue_positive) * 100, n: v.length }), (r) => r[c])].map(([cat, v]) => ({ label: `${short(c)}: ${cat}`, value: v.p, n: v.n })));
-          items.sort((a, b) => a.value - b.value); const share = M.positive_share * 100;
-          facts = [["Overall positive share", `${share.toFixed(0)}%`, "dashed line"]];
-          card("#ch", `${g}: positive vs negative participants`, 440, (s, W, H) => hbars(s, W, H, items.map((d) => ({ ...d, color: d.value >= share ? PAL.pos : PAL.neg })), { max: 100, left: 230, vline: share, fmt: (v) => `${v.toFixed(0)}%`, xlabel: "% tested positive" }));
+          const items0 = RQ_GROUPS[g].flatMap((c) => [...d3.rollup(ROWS, (v) => ({ p: d3.mean(v, (r) => r.dengue_positive) * 100, n: v.length }), (r) => r[c])].map(([cat, v]) => ({ label: `${short(c)}: ${cat}`, value: v.p, n: v.n })));
+          const items = d3.sort(items0, (a, b) => d3.ascending(a.value, b.value)), share = M.positive_share * 100;
+          facts = [["Overall positive share", `${f0(share)}%`, "dashed line"]];
+          card("#ch", `${g}: positive vs negative participants`, 440, (s, W, H) => hbars(s, W, H, items.map((d) => ({ ...d, color: d.value >= share ? PAL.pos : PAL.neg })), { max: 100, left: 230, vline: share, fmt: (v) => `${f0(v)}%`, xlabel: "% tested positive" }));
         }
         $("#kp").innerHTML = kpiRow(facts.map(([a, b, c]) => [a, b, c, RQ_COLORS[i]]));
       };
@@ -363,14 +397,14 @@
     $("#nav").innerHTML = Object.keys(TITLES).map((k) => `<button class="${k === S.page ? "on" : ""}" data-p="${k}">${TITLES[k]}</button>`).join("");
     $("#nav").querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
     Object.keys(fieldEls).forEach((k) => delete fieldEls[k]); side.innerHTML = ""; redraw = () => {};
-    PAGES[S.page](); redraw(); window.scrollTo(0, 0);
+    animate = true; lastProb = null; PAGES[S.page](); redraw(); animate = false; window.scrollTo(0, 0);
   }
   let lastW = main.clientWidth, rt;
   window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => {
     if (Math.abs(main.clientWidth - lastW) < 24) return;
     lastW = main.clientWidth; const y = window.scrollY;
     Object.keys(fieldEls).forEach((k) => delete fieldEls[k]); side.innerHTML = ""; redraw = () => {};
-    PAGES[S.page](); redraw(); window.scrollTo(0, y);
+    animate = false; PAGES[S.page](); redraw(); window.scrollTo(0, y);
   }, 150); });
   window.DengueScope = { S, predict, analyse, go, INPUT_FEATURES, PROFILES, applyProfile };   // handy for tests in the console
   go(location.hash.slice(1));
