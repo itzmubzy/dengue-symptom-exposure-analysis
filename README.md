@@ -7,9 +7,11 @@ Department of Data Science, American International University-Bangladesh (AIUB)
 
 ### **[Open the final project](final/)**
 
+[Final report (PDF)](final/report/Dengue_Final_Term_Report.pdf) |
 [Notebook](final/notebooks/Dengue_Final_Analysis.ipynb) |
 [Streamlit app](final/app/app.py) |
-[Static web version (HTML/CSS/D3)](final/web/index.html) |
+[Website (HTML/CSS/D3)](https://kmmubin.me/dengue-symptom-exposure-analysis/) |
+[Static web source](final/web/index.html) |
 [How to run](final/README.md#how-to-run) |
 [Results](final/README.md#results)
 
@@ -19,6 +21,7 @@ random forest), and exports the models to two dashboards: a Streamlit app and a 
 - The selected model is a tuned RBF-kernel SVM: hold-out accuracy 0.980 and ROC AUC 0.995 (majority baseline accuracy 0.618).
 - Pain scores, early symptoms and temperature carry the signal; the exposure factors (RQ4) alone are near chance (cross-validated AUC 0.54).
 - 16 of 19 Phase I group differences hold after Holm correction (`final/src/stat_tests.py`).
+- Check against the course requirements: [requirements checklist](final/docs/requirements_checklist.md).
 - These scores come from self-reported, unverified survey data and are **not** diagnostic performance.
 
 ## Phase I (Mid-Term)
@@ -108,15 +111,21 @@ These are associations in this sample only and are not tested for statistical si
 
 ```
 dengue-symptom-exposure-analysis/
-|-- README.md
-|-- final/                                       FINAL version: notebook, src, models, app, web (see its README)
-|-- midterm/       MID-TERM version (Phase I)
-`-- _superseded/                                 older final-term drafts, kept for reference only
-    |-- report/Dengue_Midterm_Report.pdf
-    |-- notebooks/Dengue_Midterm_EDA.ipynb
-    `-- data/
-        |-- raw/Dengue_Raw_Research_Data_v1.csv
-        `-- Dengue_working_copy.csv              (created by the notebook)
+|-- README.md                  this file: map of the repository
+|-- .github/workflows/         pages.yml publishes final/web as the project website
+|-- midterm/                   Phase I (mid-term), descriptive EDA
+|   |-- notebooks/Dengue_Midterm_EDA.ipynb
+|   |-- report/Dengue_Midterm_Report.pdf
+|   `-- data/                  raw/Dengue_Raw_Research_Data_v1.csv, Dengue_working_copy.csv (written by the notebook)
+`-- final/                     Phase II (final term): the one final version
+    |-- notebooks/Dengue_Final_Analysis.ipynb   start here
+    |-- src/                   pipeline, statistical tests, report builder
+    |-- app/app.py             Streamlit dashboard
+    |-- web/                   static HTML/CSS/D3 dashboard (GitHub Pages)
+    |-- report/                Dengue_Final_Term_Report.pdf
+    |-- docs/                  requirements_checklist.md, viva_notes.md
+    |-- data/, models/, outputs/, tests/
+    `-- README.md              structure, results and how to run the final version
 ```
 
 ## How to run the mid-term notebook
