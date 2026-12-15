@@ -7,7 +7,7 @@ Department of Data Science, American International University-Bangladesh (AIUB)
 
 ### **[Open the final project](final/)**
 
-[Notebook](final/notebooks/Dengue_End_to_End_Phase1_Phase2.ipynb) |
+[Notebook](final/notebooks/Dengue_Final_Analysis.ipynb) |
 [Streamlit app](final/app/app.py) |
 [Static web version (HTML/CSS/D3)](final/web/index.html) |
 [How to run](final/README.md#how-to-run) |
@@ -26,8 +26,8 @@ random forest), and exports the models to two dashboards: a Streamlit app and a 
 A descriptive exploratory data analysis (EDA) of a public survey dataset (n = 1,018) that compares participants with a recorded
 dengue-positive and a recorded dengue-negative test result.
 
-**[Read the mid-term report (PDF, 5 pages)](dengue-symptom-exposure-analysis-main/report/Dengue_Midterm_Project_Report.pdf)**
-| [Open the mid-term notebook](dengue-symptom-exposure-analysis-main/notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb)
+**[Read the mid-term report (PDF, 5 pages)](midterm/report/Dengue_Midterm_Report.pdf)**
+| [Open the mid-term notebook](midterm/notebooks/Dengue_Midterm_EDA.ipynb)
 
 > **Scope.** The analysis is descriptive only. It does not diagnose dengue, establish causes, test statistical significance,
 > or estimate dengue prevalence in Bangladesh.
@@ -110,10 +110,10 @@ These are associations in this sample only and are not tested for statistical si
 dengue-symptom-exposure-analysis/
 |-- README.md
 |-- final/                                       FINAL version: notebook, src, models, app, web (see its README)
-|-- dengue-symptom-exposure-analysis-main/       MID-TERM version (Phase I)
+|-- midterm/       MID-TERM version (Phase I)
 `-- _superseded/                                 older final-term drafts, kept for reference only
-    |-- report/Dengue_Midterm_Project_Report.pdf
-    |-- notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb
+    |-- report/Dengue_Midterm_Report.pdf
+    |-- notebooks/Dengue_Midterm_EDA.ipynb
     `-- data/
         |-- raw/Dengue_Raw_Research_Data_v1.csv
         `-- Dengue_working_copy.csv              (created by the notebook)
@@ -128,8 +128,8 @@ dengue-symptom-exposure-analysis/
    ```
 3. Move into the Phase I folder and open the notebook:
    ```
-   cd dengue-symptom-exposure-analysis-main
-   python -m jupyter notebook notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb
+   cd midterm
+   python -m jupyter notebook notebooks/Dengue_Midterm_EDA.ipynb
    ```
 4. Run all cells from top to bottom (Kernel > Restart & Run All). The cleaned working copy is written to
    `data/Dengue_working_copy.csv`.

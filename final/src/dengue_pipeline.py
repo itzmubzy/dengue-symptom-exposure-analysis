@@ -2,7 +2,7 @@
 Shared code for the Dengue project (Phase I cleaning + Phase II modelling).
 
 Used by:
-  * notebooks/Dengue_End_to_End_Phase1_Phase2.ipynb  
+  * notebooks/Dengue_Final_Analysis.ipynb  
   * app/app.py and web/ (deployment)
 
 Everything here is deterministic and uses only scikit-learn / pandas / numpy,

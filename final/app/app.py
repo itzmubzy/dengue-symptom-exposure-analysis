@@ -604,7 +604,7 @@ try:
     META, BEST_MODEL, ALL_MODELS = load_artifacts()
     DATA = load_data()
 except FileNotFoundError:
-    st.error("Model files not found. Run `notebooks/Dengue_End_to_End_Phase1_Phase2.ipynb` first "
+    st.error("Model files not found. Run `notebooks/Dengue_Final_Analysis.ipynb` first "
              "(it creates the `models/` and `data/processed/` files), then restart the app.")
     st.stop()
 

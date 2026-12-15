@@ -1,7 +1,7 @@
 # Dengue Symptoms, Fever and Exposure Factors: Final Version
 
 BDS3106 Programming for Data Science · Final-Term (Phase II) · built on the mid-term analysis in
-[`../dengue-symptom-exposure-analysis-main/`](../dengue-symptom-exposure-analysis-main/)
+[`../midterm/`](../midterm/)
 
 Research questions are unchanged from Phase I: **RQ1** fever duration and temperature · **RQ2** early symptoms ·
 **RQ3** pain scores and vomiting · **RQ4** exposure factors. Phase II adds four classifiers to answer them with numbers.
@@ -13,10 +13,12 @@ Research questions are unchanged from Phase I: **RQ1** fever duration and temper
 
 ```
 final/
-|-- notebooks/Dengue_End_to_End_Phase1_Phase2.ipynb   START HERE: the whole project, executed, with outputs
+|-- notebooks/Dengue_Final_Analysis.ipynb   START HERE: the whole project, executed, with outputs
 |-- src/dengue_pipeline.py        shared code: cleaning, features, the 4 models, pipelines, metrics
 |-- src/stat_tests.py             RQ5 group tests (Mann-Whitney / chi-square, effect sizes, Holm) and adjusted odds
 |-- tests/test_stat_tests.py      checks for stat_tests.py (python tests/test_stat_tests.py)
+|-- report/                       Dengue_Final_Term_Report.pdf (built by src/build_report.py)
+|-- docs/                         requirements_checklist.md, viva_notes.md
 |-- data/
 |   |-- raw/                      original survey CSV (Mendeley Data, CC BY 4.0), never edited
 |   |-- Dengue_working_copy.csv   Phase I cleaned copy (written by the notebook)
@@ -78,7 +80,7 @@ Python 3.12 or newer. From this folder (`final/`):
 python -m pip install -r requirements.txt
 
 # 1) rebuild everything: cleaning, 4 models, preprocessing, PCA, tuning, evaluation, export (a few minutes)
-python -m jupyter nbconvert --to notebook --execute --inplace notebooks/Dengue_End_to_End_Phase1_Phase2.ipynb
+python -m jupyter nbconvert --to notebook --execute --inplace notebooks/Dengue_Final_Analysis.ipynb
 
 # 2a) Streamlit dashboard
 streamlit run app/app.py
@@ -108,8 +110,8 @@ AI assistance: Claude Code (Anthropic) was used to help write the code and draft
 
 ## Report
 
-The submitted report PDF is not part of this folder yet. The earlier draft (`_superseded/`, local only) describes a different model
-selection (logistic regression), so it must be regenerated from this version's outputs before it is used.
+`report/Dengue_Final_Term_Report.pdf` is the Phase II report (body within the 7-page limit, references on their own page).
+It is generated from `outputs/tables` and `outputs/figures` by `python src/build_report.py` (needs Microsoft Edge for the PDF step), so every number in it comes from the notebook run.
 
 ## Data
 
