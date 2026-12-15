@@ -1,5 +1,0 @@
-Feature group,Features,Members
-Demographics + exposure (RQ4),7,"Age, Gender, District (Dhaka / other), Area type, Household case (14 days), Stagnant water nearby, Previous dengue"
-Fever (RQ1),2,"Fever duration (days), Maximum temperature (°F)"
-Early symptoms (RQ2),8,"Appetite loss, Fatigue / weakness, Nausea, Bleeding, Rash, Diarrhea, Chills / shivering, Abdominal pain"
-Pain + vomiting (RQ3),5,"Headache score, Retro-orbital pain score, Muscle pain score, Joint pain score, Vomiting per day"

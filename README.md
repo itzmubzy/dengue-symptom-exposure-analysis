@@ -3,21 +3,22 @@
 BDS3106 Programming for Data Science | Fall 2026-2027
 Department of Data Science, American International University-Bangladesh (AIUB)
 
-## Final-Term Project (Phase II)
+## Final version (Phase II)
 
-### **[Open the Final-Term Project](final_term_project/)**
+### **[Open the final project](final/)**
 
-[Report (PDF)](final_term_project/report/Dengue_Final_Term_Report.pdf) |
-[Notebook](final_term_project/notebooks/Dengue_Phase_II_Modeling.ipynb) |
-[How to run](final_term_project/README.md#how-to-run) |
-[Results](final_term_project/README.md#results)
+[Notebook](final/notebooks/Dengue_End_to_End_Phase1_Phase2.ipynb) |
+[Streamlit app](final/app/app.py) |
+[Static web version (HTML/CSS/D3)](final/web/index.html) |
+[How to run](final/README.md#how-to-run) |
+[Results](final/README.md#results)
 
-Statistical testing and classification built on the mid-term analysis:
+One end-to-end notebook builds everything, from the raw CSV to four tuned classifiers (logistic regression, SVM, decision tree,
+random forest), and exports the models to two dashboards: a Streamlit app and a static website that runs the models in the browser.
 
-- 16 of 19 group differences hold after multiple-testing correction.
-- Logistic regression classifies the recorded result on a held-out test set with accuracy 0.956 and ROC AUC 0.985
-  (majority baseline accuracy 0.618).
-- Fever, symptom and pain features carry the signal; demographics and exposure alone score an AUC of 0.583.
+- The selected model is a tuned RBF-kernel SVM: hold-out accuracy 0.980 and ROC AUC 0.995 (majority baseline accuracy 0.618).
+- Pain scores, early symptoms and temperature carry the signal; the exposure factors (RQ4) alone are near chance (cross-validated AUC 0.54).
+- 16 of 19 Phase I group differences hold after Holm correction (`final/src/stat_tests.py`).
 - These scores come from self-reported, unverified survey data and are **not** diagnostic performance.
 
 ## Phase I (Mid-Term)
@@ -108,8 +109,9 @@ These are associations in this sample only and are not tested for statistical si
 ```
 dengue-symptom-exposure-analysis/
 |-- README.md
-|-- final_term_project/                          Phase II (see its README)
-`-- dengue-symptom-exposure-analysis-main/       Phase I
+|-- final/                                       FINAL version: notebook, src, models, app, web (see its README)
+|-- dengue-symptom-exposure-analysis-main/       MID-TERM version (Phase I)
+`-- _superseded/                                 older final-term drafts, kept for reference only
     |-- report/Dengue_Midterm_Project_Report.pdf
     |-- notebooks/Dengue_Symptom_and_Exposure_Analysis.ipynb
     `-- data/
@@ -122,7 +124,7 @@ dengue-symptom-exposure-analysis/
 1. Install Python 3.12 or newer.
 2. From the repository root, install the dependencies:
    ```
-   python -m pip install -r final_term_project/requirements.txt
+   python -m pip install -r final/requirements.txt
    ```
 3. Move into the Phase I folder and open the notebook:
    ```

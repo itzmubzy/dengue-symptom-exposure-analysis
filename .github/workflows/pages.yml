@@ -1,0 +1,26 @@
+# Publishes final/web (static HTML/CSS/D3 site) to GitHub Pages.
+# One-time setup: repo Settings > Pages > Source = "GitHub Actions".
+name: Deploy web version
+on:
+  push:
+    branches: [main]
+    paths: ["final/web/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: final/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
