@@ -64,20 +64,28 @@
   const hideTip = () => tip.style("opacity", 0);
   const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
 
+  // Draw at the real container width (not a scaled 640px viewBox) so text keeps its size on any screen.
+  function mount(node, h, draw) {
+    const W = Math.max(300, Math.floor(node.clientWidth - 28)), H = typeof h === "function" ? h(W) : h;
+    const svg = d3.select(node).append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("width", W).attr("height", H);
+    draw(svg, W, H);
+    return svg;
+  }
   function card(parent, title, h, draw, legend) {
     const c = d3.select(parent).append("div").attr("class", "card");
     if (title) c.append("h3").text(title);
     if (legend) c.append("div").attr("class", "legend").html(legend.map(([n, col]) => `<span><i style="background:${col}"></i>${n}</span>`).join(""));
-    const svg = c.append("svg").attr("viewBox", `0 0 640 ${h}`).attr("width", "100%");
-    draw(svg, 640, h);
+    mount(c.node(), h, draw);
     return c;
   }
   const axisStyle = (g) => g.attr("class", "axis");
   function hbars(svg, W, H, data, o = {}) {   // horizontal diverging/plain bars with value labels
-    const m = { t: 10, r: 56, b: o.xlabel ? 38 : 24, l: o.left || 150 };
+    const empty = o.diverge && d3.max(data, (d) => Math.abs(d.value)) < 0.05, longest = d3.max(data, (d) => d.label.length) || 8;
+    const m = { t: empty ? 34 : 10, r: 56, b: o.xlabel ? 38 : 24, l: Math.min(W * 0.46, Math.max(o.left || 0, longest * 7 + 18)) };
     const maxA = o.max ?? Math.max(1, d3.max(data, (d) => Math.abs(d.value)) ?? 1);
     const x = d3.scaleLinear().domain(o.diverge ? [-maxA * 1.15, maxA * 1.15] : [0, maxA]).range([m.l, W - m.r]);
     const y = d3.scaleBand().domain(data.map((d) => d.label)).range([m.t, H - m.b]).padding(0.28);
+    if (empty) svg.append("text").attr("x", W / 2).attr("y", 16).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 13).text(W < 520 ? "No change vs typical yet. Move a slider." : "No change vs a typical participant yet. Move a slider or pick a profile.");
     svg.append("g").attr("class", "axis grid-l").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6).tickSize(-(H - m.t - m.b)));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickSize(0)).select(".domain").remove();
     svg.selectAll("rect.b").data(data).join("rect").attr("class", "b").attr("y", (d) => y(d.label)).attr("height", y.bandwidth()).attr("rx", 4)
@@ -87,12 +95,12 @@
       .attr("x", (d) => x(d.value) + (d.value >= 0 ? 6 : -6)).attr("text-anchor", (d) => d.value >= 0 ? "start" : "end").attr("fill", "#e6eaf5").attr("font-size", 13)
       .text((d) => o.fmt ? o.fmt(d.value) : (o.diverge ? (d.value > 0 ? "+" : "") + f1(d.value) : f1(d.value)));
     if (o.vline != null) svg.append("line").attr("x1", x(o.vline)).attr("x2", x(o.vline)).attr("y1", m.t).attr("y2", H - m.b).attr("stroke", "#fff").attr("stroke-dasharray", "3 3");
-    if (o.xlabel) svg.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 4).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text(o.xlabel);
+    if (o.xlabel) svg.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 4).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text(o.xlabel);
   }
 
   // ---------- charts ----------
   function gauge(svg, W, H, prob) {
-    const [col] = risk(prob), cx = W / 2, cy = H - 60, R = Math.min(W / 2 - 30, H - 90), r0 = R - 34;
+    const [col] = risk(prob), cx = W / 2, cy = H - 60, R = Math.min(W / 2 - 30, H - 90), r0 = R - Math.max(22, Math.min(34, R * 0.2));
     const arc = d3.arc().innerRadius(r0).outerRadius(R).cornerRadius(5);
     const a = (p) => -Math.PI / 2 + (p / 100) * Math.PI;
     [[0, 30, "rgba(45,212,191,.2)"], [30, 60, "rgba(251,191,36,.2)"], [60, 100, "rgba(255,77,109,.22)"]].forEach(([s, e, c]) =>
@@ -101,14 +109,14 @@
       .attr("d", d3.arc().innerRadius(r0 + 6).outerRadius(R - 6).cornerRadius(5)({ startAngle: a(0), endAngle: a(Math.max(prob * 100, 0.8)) }));
     const t = a(50); svg.append("line").attr("stroke", "#fff").attr("stroke-width", 3)
       .attr("x1", cx + Math.sin(t) * (r0 - 4)).attr("y1", cy - Math.cos(t) * (r0 - 4)).attr("x2", cx + Math.sin(t) * (R + 4)).attr("y2", cy - Math.cos(t) * (R + 4));
-    svg.append("text").attr("x", cx).attr("y", cy - 6).attr("text-anchor", "middle").attr("font-size", 52).attr("font-weight", 800).attr("fill", col).text(`${f1(prob * 100)}%`);
+    svg.append("text").attr("x", cx).attr("y", cy - 6).attr("text-anchor", "middle").attr("font-size", Math.max(30, Math.min(52, R * 0.36))).attr("font-weight", 800).attr("fill", col).text(`${f1(prob * 100)}%`);
     svg.append("text").attr("x", cx).attr("y", cy + 24).attr("text-anchor", "middle").attr("font-size", 13).attr("fill", "#aab6cc").text("Probability of dengue positive");
     [0, 50, 100].forEach((p) => svg.append("text").attr("x", cx + Math.sin(a(p)) * (R + 16)).attr("y", cy - Math.cos(a(p)) * (R + 16) + (p === 50 ? -2 : 14))
-      .attr("text-anchor", "middle").attr("font-size", 10).attr("fill", "#93a0b8").text(p));
+      .attr("text-anchor", "middle").attr("font-size", 12).attr("fill", "#93a0b8").text(p));
   }
 
   function radar(svg, W, H) {
-    const cx = W / 2, cy = H / 2 + 6, R = Math.min(W, H) / 2 - 62, n = INPUT_FEATURES.length;
+    const cx = W / 2, cy = H / 2 + 6, R = Math.min(W / 2 - (W < 520 ? 100 : 150), H / 2 - 44), n = INPUT_FEATURES.length, narrow = W < 520;
     const ang = (i) => (i / n) * 2 * Math.PI - Math.PI / 2;
     const scaled = (c, val) => NUMERIC.includes(c) ? clip((val - RANGE[c][0]) / (RANGE[c][1] - RANGE[c][0]), 0, 1) : BINARY.includes(c) ? +val : (POS_RATE[c].get(val) ?? 0.5);
     const gmean = (c, rows) => d3.mean(rows, (r) => scaled(c, r[c]));
@@ -117,7 +125,7 @@
     INPUT_FEATURES.forEach((c, i) => {
       svg.append("line").attr("x1", cx).attr("y1", cy).attr("x2", cx + Math.cos(ang(i)) * R).attr("y2", cy + Math.sin(ang(i)) * R).attr("stroke", "rgba(255,255,255,.10)");
       const x = cx + Math.cos(ang(i)) * (R + 12), anchor = Math.cos(ang(i)) > 0.2 ? "start" : Math.cos(ang(i)) < -0.2 ? "end" : "middle";
-      svg.append("text").attr("x", x).attr("y", cy + Math.sin(ang(i)) * (R + 14) + 4).attr("text-anchor", anchor).attr("font-size", 10.5).attr("fill", "#cbd5e1").text(short(c));
+      svg.append("text").attr("x", x).attr("y", cy + Math.sin(ang(i)) * (R + 14) + 4).attr("text-anchor", anchor).attr("font-size", 12).attr("fill", "#cbd5e1").text(narrow && short(c).length > 15 ? short(c).slice(0, 14) + "…" : short(c));
     });
     const line = d3.lineRadial().curve(d3.curveLinearClosed).angle((_, i) => ang(i) + Math.PI / 2).radius((d) => d * R);
     [["Positive group (mean)", INPUT_FEATURES.map((c) => gmean(c, POS)), PAL.pos, 0.12, 1.6], ["Negative group (mean)", INPUT_FEATURES.map((c) => gmean(c, NEG)), PAL.neg, 0.12, 1.6],
@@ -126,27 +134,27 @@
   }
 
   function heatmap(svg, W, H, a) {
-    const m = { t: 10, r: 70, b: 44, l: 54 }, cw = (W - m.l - m.r) / a.xs.length, ch = (H - m.t - m.b) / a.ys.length;
+    const m = { t: 10, r: W < 420 ? 58 : 70, b: 44, l: 54 }, cw = (W - m.l - m.r) / a.xs.length, ch = (H - m.t - m.b) / a.ys.length;
     const x = d3.scaleLinear().domain([a.xs[0] - 0.25, a.xs.at(-1) + 0.25]).range([m.l, W - m.r]);
     const y = d3.scaleLinear().domain([a.ys[0] - 0.5, a.ys.at(-1) + 0.5]).range([H - m.b, m.t]);
-    const col = d3.scaleLinear().domain([0, 35, 50, 100]).range(["#0f766e", "#2dd4bf", "#fbbf24", "#ef4444"]).clamp(true);
+    const col = d3.scaleLinear().domain([0, 50, 100]).range([PAL.neg, "#3b4560", PAL.pos]).interpolate(d3.interpolateLab).clamp(true);
     svg.selectAll("rect").data(a.heat).join("rect").attr("x", (d) => x(d.x) - cw / 2).attr("y", (d) => y(d.y) - ch / 2).attr("width", cw + 0.5).attr("height", ch + 0.5).attr("fill", (d) => col(d.z))
       .on("mousemove", (e, d) => showTip(e, `${short("temp_f")}: ${d.x}<br>${short(RQ3_NUMERIC)}: ${d.y}<br>P(Positive): ${f1(d.z)}%`)).on("mouseleave", hideTip);
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b + 4})`).call(d3.axisBottom(x).ticks(8));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l - 4},0)`).call(d3.axisLeft(y).ticks(6));
-    svg.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 6).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text(LABELS.temp_f);
-    svg.append("text").attr("transform", `translate(14,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text(LABELS[RQ3_NUMERIC]);
+    svg.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 6).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text(LABELS.temp_f);
+    svg.append("text").attr("transform", `translate(14,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text(LABELS[RQ3_NUMERIC]);
     const id = "lg" + Math.random().toString(36).slice(2, 7), defs = svg.append("defs").append("linearGradient").attr("id", id).attr("x1", 0).attr("x2", 0).attr("y1", 1).attr("y2", 0);
     d3.range(0, 101, 10).forEach((p) => defs.append("stop").attr("offset", p + "%").attr("stop-color", col(p)));
     svg.append("rect").attr("x", W - m.r + 18).attr("y", m.t).attr("width", 12).attr("height", H - m.t - m.b).attr("rx", 4).attr("fill", `url(#${id})`);
-    [0, 50, 100].forEach((p) => svg.append("text").attr("x", W - m.r + 36).attr("y", m.t + (1 - p / 100) * (H - m.t - m.b) + 4).attr("font-size", 10).attr("fill", "#93a0b8").text(p + "%"));
+    [0, 50, 100].forEach((p) => svg.append("text").attr("x", W - m.r + 36).attr("y", m.t + (1 - p / 100) * (H - m.t - m.b) + 4).attr("font-size", 12).attr("fill", "#93a0b8").text(p + "%"));
     svg.append("path").attr("d", d3.symbol(d3.symbolDiamond, 260)()).attr("transform", `translate(${x(S.v.temp_f)},${y(S.v[RQ3_NUMERIC])})`).attr("fill", PAL.pat).attr("stroke", "#fff").attr("stroke-width", 2.5);
   }
 
   function sweeps(svg, W, H, a, prob) {
-    const gw = (W - 20) / 3;
+    const stack = W < 520, gw = (W - 20) / 3, ph = stack ? H / 3 : H;
     a.sweeps.forEach((s, i) => {
-      const g = svg.append("g").attr("transform", `translate(${i * gw + 40},0)`), w = gw - 56;
+      const g = svg.append("g").attr("transform", stack ? `translate(54,${i * ph})` : `translate(${i * gw + 40},0)`), w = stack ? W - 74 : gw - 56, H = ph;
       const x = d3.scaleLinear().domain(d3.extent(s.pts, (p) => p[0])).range([0, w]), y = d3.scaleLinear().domain([0, 100]).range([H - 38, 30]);
       g.append("text").attr("x", w / 2).attr("y", 16).attr("text-anchor", "middle").attr("font-size", 12).attr("fill", "#cbd5e1").text(short(s.c));
       g.append("g").attr("class", "axis grid-l").call(d3.axisLeft(y).ticks(4).tickSize(-w)).attr("transform", "translate(0,0)");
@@ -155,13 +163,13 @@
       g.append("path").datum(s.pts).attr("fill", "none").attr("stroke", PAL.pos).attr("stroke-width", 3).attr("d", d3.line().x((p) => x(p[0])).y((p) => y(p[1])).curve(d3.curveMonotoneX));
       g.append("circle").attr("cx", x(clip(S.v[s.c], ...x.domain()))).attr("cy", y(prob * 100)).attr("r", 7).attr("fill", PAL.pat).attr("stroke", "#fff").attr("stroke-width", 2);
     });
-    svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text("P(Positive) %");
+    svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text("P(Positive) %");
   }
 
   function hists(svg, W, H) {
-    const gw = (W - 20) / 2;
+    const stack = W < 440, gw = (W - 20) / 2, ph = stack ? H / 2 : H;
     [["temp_f", 0], [RQ3_NUMERIC, 1]].forEach(([c, i]) => {
-      const g = svg.append("g").attr("transform", `translate(${i * gw + 46},0)`), w = gw - 62;
+      const g = svg.append("g").attr("transform", stack ? `translate(54,${i * ph})` : `translate(${i * gw + 46},0)`), w = stack ? W - 74 : gw - 62, H = ph;
       const ext = c === "temp_f" ? WIN : RANGE[c], x = d3.scaleLinear().domain(ext).range([0, w]);
       const bin = d3.bin().domain(ext).thresholds(14).value((r) => r[c]);
       const bp = bin(POS.filter((r) => r[c] != null)), bn = bin(NEG.filter((r) => r[c] != null));
@@ -173,7 +181,7 @@
         .attr("y", (d) => y(d.length / n * 100)).attr("height", (d) => y(0) - y(d.length / n * 100)).attr("fill", col).attr("opacity", 0.62));
       g.append("line").attr("x1", x(S.v[c])).attr("x2", x(S.v[c])).attr("y1", 24).attr("y2", H - 38).attr("stroke", PAL.pat).attr("stroke-width", 3).attr("stroke-dasharray", "6 4");
     });
-    svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text("% of group");
+    svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text("% of group");
   }
 
   function boxes(svg, W, H, specs, ylabel) {   // specs: [{label, pos:[..], neg:[..]}]
@@ -181,7 +189,7 @@
     const x = d3.scaleBand().domain(specs.map((s) => s.label)).range([m.l, W - m.r]).padding(0.25), y = d3.scaleLinear().domain([ext[0] - 0.5, ext[1] + 0.5]).nice().range([H - m.b, m.t]);
     svg.append("g").attr("class", "axis grid-l").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickSize(-(W - m.l - m.r)));
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSize(0));
-    if (ylabel) svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text(ylabel);
+    if (ylabel) svg.append("text").attr("transform", `translate(12,${H / 2}) rotate(-90)`).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text(ylabel);
     specs.forEach((s) => [[s.pos, PAL.pos, 0], [s.neg, PAL.neg, 1]].forEach(([v, col, k]) => {
       const s2 = [...v].sort(d3.ascending), q1 = d3.quantile(s2, 0.25), q2 = d3.quantile(s2, 0.5), q3 = d3.quantile(s2, 0.75), iqr = q3 - q1;
       const lo = d3.min(s2.filter((d) => d >= q1 - 1.5 * iqr)), hi = d3.max(s2.filter((d) => d <= q3 + 1.5 * iqr));
@@ -255,12 +263,12 @@
         INPUT_GROUPS[g].forEach((f) => c.appendChild(field(f))); $("#cards").appendChild(c); });
       redraw = () => {
         const a = analyse(), [col, label] = risk(a.prob);
-        d3.select("#gauge").html("").call(() => {}); const gs = d3.select("#gauge").append("svg").attr("viewBox", "0 0 640 330").attr("width", "100%"); gauge(gs, 640, 330, a.prob);
+        d3.select("#gauge").html(""); mount($("#gauge"), (W) => Math.round(Math.min(360, Math.max(250, W * 0.5))), (sv, W, H) => gauge(sv, W, H, a.prob));
         $("#verdict").style.cssText = `background:${col}1a;border-color:${col}73`;
         $("#verdict").innerHTML = `<div class="verdict-l" style="color:${col}">${label} probability</div><div class="verdict-v">Model output: ${a.prob >= 0.5 ? "Positive" : "Negative"}</div><div class="verdict-d">Threshold 0.5. The model recognises a pattern from the survey, it does not diagnose.</div>`;
         const d = [...a.drivers].sort((p, q) => Math.abs(q.delta) - Math.abs(p.delta)).map((x) => ({ label: x.label, value: x.delta, color: x.delta > 0 ? PAL.pos : PAL.neg }));
         const box = d3.select("#drv").html(""); box.append("h3").text("What moves this patient's probability");
-        hbars(box.append("svg").attr("viewBox", "0 0 640 470").attr("width", "100%"), 640, 470, d, { diverge: true, xlabel: "Change in probability vs a typical participant (pp)" });
+        mount($("#drv"), 470, (sv, W, H) => hbars(sv, W, H, d, { diverge: true, xlabel: "Change in probability vs a typical participant (pp)" }));
       };
     },
 
@@ -280,11 +288,11 @@
         card("#r1", "Probability of dengue positive", 400, (s, W, H) => gauge(s, W, H, a.prob));
         card("#r1", "Patient profile against the two survey groups", 400, (s, W, H) => radar(s, W, H), [["Positive group (mean)", PAL.pos], ["Negative group (mean)", PAL.neg], ["This patient", PAL.pat]]);
         card("#r2", "Risk map: temperature x pain", 400, (s, W, H) => heatmap(s, W, H, a));
-        card("#r2", "Sensitivity: one input changes, the rest stay", 400, (s, W, H) => sweeps(s, W, H, a, a.prob));
+        card("#r2", "Sensitivity: one input changes, the rest stay", (W) => W < 520 ? 600 : 400, (s, W, H) => sweeps(s, W, H, a, a.prob));
         const d = [...a.drivers].sort((p, q) => Math.abs(q.delta) - Math.abs(p.delta)).map((x) => ({ label: x.label, value: x.delta, color: x.delta > 0 ? PAL.pos : PAL.neg }));
         card("#r3", "Driver of each input", 400, (s, W, H) => hbars(s, W, H, d, { diverge: true, xlabel: "percentage points vs typical participant" }));
         card("#r3", "Contribution of each research question", 400, (s, W, H) => hbars(s, W, H, a.rq.map((r) => ({ label: r.label, value: r.delta, color: r.color })), { diverge: true, left: 120, xlabel: "percentage points" }));
-        card("#r4", "Where the patient sits in the survey (dashed line)", 380, (s, W, H) => hists(s, W, H), legendPN);
+        card("#r4", "Where the patient sits in the survey (dashed line)", (W) => W < 440 ? 560 : 380, (s, W, H) => hists(s, W, H), legendPN);
         const ag = [...a.agree].sort((p, q) => q.p - p.p).map((x) => ({ label: x.label, value: x.p, color: x.p >= 50 ? PAL.pos : PAL.neg }));
         card("#r4", `Do the ${MODEL_NAMES.length} models agree?`, 380, (s, W, H) => hbars(s, W, H, ag, { max: 100, vline: 50, fmt: (v) => `${v.toFixed(0)}%`, xlabel: "P(Positive) %" }));
       };
@@ -331,7 +339,7 @@
             s.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickSize(0)).select(".domain").remove();
             rows.forEach((r) => [[r.p, PAL.pos, 0], [r.n, PAL.neg, 1]].forEach(([v, col, k]) => s.append("rect").attr("x", m.l).attr("y", y(short(r.c)) + k * y.bandwidth() / 2).attr("height", y.bandwidth() / 2 - 1).attr("width", x(v) - m.l).attr("fill", col).attr("rx", 3)
               .on("mousemove", (e) => showTip(e, `${short(r.c)} (${k ? "Negative" : "Positive"}): ${f1(v)}%`)).on("mouseleave", hideTip)));
-            s.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 4).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 11).text("% reporting the symptom");
+            s.append("text").attr("x", (m.l + W - m.r) / 2).attr("y", H - 4).attr("text-anchor", "middle").attr("fill", "#93a0b8").attr("font-size", 12).text("% reporting the symptom");
           }, legendPN);
         } else if (i === 2) {
           const cols = RQ_GROUPS[g];
@@ -357,6 +365,13 @@
     Object.keys(fieldEls).forEach((k) => delete fieldEls[k]); side.innerHTML = ""; redraw = () => {};
     PAGES[S.page](); redraw(); window.scrollTo(0, 0);
   }
+  let lastW = main.clientWidth, rt;
+  window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => {
+    if (Math.abs(main.clientWidth - lastW) < 24) return;
+    lastW = main.clientWidth; const y = window.scrollY;
+    Object.keys(fieldEls).forEach((k) => delete fieldEls[k]); side.innerHTML = ""; redraw = () => {};
+    PAGES[S.page](); redraw(); window.scrollTo(0, y);
+  }, 150); });
   window.DengueScope = { S, predict, analyse, go, INPUT_FEATURES, PROFILES, applyProfile };   // handy for tests in the console
   go(location.hash.slice(1));
 })();
